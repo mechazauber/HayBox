@@ -3,6 +3,7 @@
 #include "comms/GamecubeBackend.hpp"
 #include "comms/N64Backend.hpp"
 #include "comms/NintendoSwitchBackend.hpp"
+#include "comms/GcAdapterUsb.hpp"
 #include "comms/XInputBackend.hpp"
 #include "config/mode_selection.hpp"
 #include "core/CommunicationBackend.hpp"
@@ -254,7 +255,18 @@ void setup() {
     /* Select communication backend. */
     CommunicationBackend *primary_backend;
     if (console == ConnectedConsole::NONE) {
-        if (button_holds.x) {
+        if (button_holds.y) {
+            // If no console detected and Y is held on plugin, boot into the
+            // GameCube adapter mode: enumerate directly as the official adapter
+            // so Dolphin can register it without XInput.
+            backend_count = 1;
+            primary_backend = new GcAdapterUsbBackend(input_sources, input_source_count);
+            backends = new CommunicationBackend *[backend_count] { primary_backend };
+
+            // A game mode is still required for select_mode()/loop().
+            primary_backend->SetGameMode(new Melee20Button(socd::SOCD_2IP_NO_REAC));
+            return;
+        } else if (button_holds.x) {
             // If no console detected and X is held on plugin then use Switch USB backend.
             NintendoSwitchBackend::RegisterDescriptor();
             backend_count = 1;
