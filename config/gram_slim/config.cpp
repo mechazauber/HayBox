@@ -1,0 +1,180 @@
+#include "comms/B0XXInputViewer.hpp"
+#include "comms/DInputBackend.hpp"
+#include "comms/GamecubeBackend.hpp"
+#include "comms/N64Backend.hpp"
+#include "comms/GcAdapterUsb.hpp"
+#include "comms/NintendoSwitchBackend.hpp"
+#include "comms/XInputBackend.hpp"
+#include "config/mode_selection.hpp"
+#include "core/CommunicationBackend.hpp"
+#include "core/InputMode.hpp"
+#include "core/KeyboardMode.hpp"
+#include "core/pinout.hpp"
+#include "core/socd.hpp"
+#include "core/state.hpp"
+#include "input/GpioButtonInput.hpp"
+#include "joybus_utils.hpp"
+#include "modes/Melee20Button.hpp"
+#include "modes/Ultimate.hpp"
+#include "stdlib.hpp"
+
+#include <pico/bootrom.h>
+
+CommunicationBackend **backends = nullptr;
+size_t backend_count;
+KeyboardMode *current_kb_mode = nullptr;
+
+// Gram Slim: RP2040 drop-in replacement for the LBX with extra GPIO.
+// GPIO pin map from the PCB.
+GpioButtonMapping button_mappings[] = {
+    // Dpad.
+    { &InputState::right,       2 },
+    { &InputState::down,        3 },
+    { &InputState::left,        4 },
+    { &InputState::up,         17 },
+
+    // Main buttons.
+    { &InputState::a,          14 },
+    { &InputState::b,          26 },
+    { &InputState::x,          21 },
+    { &InputState::y,          22 },
+
+    // Shoulders.
+    { &InputState::l,           5 },
+    { &InputState::r,          27 },
+
+    // Shields.
+    { &InputState::lightshield, 20 }, // LS
+    { &InputState::midshield,  18 },  // MS
+
+    // C-stick.
+    { &InputState::c_up,       12 },
+    { &InputState::c_left,     13 },
+    { &InputState::c_down,     15 },
+    { &InputState::c_right,    16 },
+
+    // Modifiers.
+    { &InputState::mod_x,       6 }, // M1
+    { &InputState::mod_y,       7 }, // M2
+
+    // Misc.
+    { &InputState::start,       0 },
+    { &InputState::z,          19 },
+    { &InputState::home,        8 },  // SW_HOME
+    { &InputState::nunchuk_c, 10 }, // SW_PSTOUCH
+    { &InputState::nunchuk_z,  9 },  // SW_L3
+};
+size_t button_count = sizeof(button_mappings) / sizeof(GpioButtonMapping);
+
+const Pinout pinout = {
+    .joybus_data = 28,
+    .mux = -1,
+    .nunchuk_detect = -1,
+    .nunchuk_sda = -1,
+    .nunchuk_scl = -1,
+};
+
+void setup() {
+    // Create GPIO input source and use it to read button states for checking button holds.
+    GpioButtonInput *gpio_input = new GpioButtonInput(button_mappings, button_count);
+
+    InputState button_holds;
+    gpio_input->UpdateInputs(button_holds);
+
+    // Bootsel button hold as early as possible for safety.
+    if (button_holds.start) {
+        reset_usb_boot(0, 0);
+    }
+
+    // Turn on LED to indicate firmware booted.
+    gpio_init(PICO_DEFAULT_LED_PIN);
+    gpio_set_dir(PICO_DEFAULT_LED_PIN, GPIO_OUT);
+    gpio_put(PICO_DEFAULT_LED_PIN, 1);
+
+    // Create array of input sources to be used.
+    static InputSource *input_sources[] = { gpio_input };
+    size_t input_source_count = sizeof(input_sources) / sizeof(InputSource *);
+
+    ConnectedConsole console = detect_console(pinout.joybus_data);
+
+    /* Select communication backend. */
+    CommunicationBackend *primary_backend;
+    if (console == ConnectedConsole::NONE) {
+        if (button_holds.y) {
+            // If no console detected and Y is held on plugin, boot into the
+            // GameCube adapter mode: enumerate directly as the official adapter
+            // so Dolphin can register it without XInput.
+            backend_count = 1;
+            primary_backend = new GcAdapterUsbBackend(input_sources, input_source_count);
+            backends = new CommunicationBackend *[backend_count] { primary_backend };
+
+            // A game mode is still required for select_mode()/loop().
+            primary_backend->SetGameMode(new Melee20Button(socd::SOCD_2IP_NO_REAC));
+            return;
+        } else if (button_holds.x) {
+            // If no console detected and X is held on plugin then use Switch USB backend.
+            NintendoSwitchBackend::RegisterDescriptor();
+            backend_count = 1;
+            primary_backend = new NintendoSwitchBackend(input_sources, input_source_count);
+            backends = new CommunicationBackend *[backend_count] { primary_backend };
+
+            // Default to Ultimate mode on Switch.
+            primary_backend->SetGameMode(new Ultimate(socd::SOCD_2IP));
+            return;
+        } else if (button_holds.z) {
+            // If no console detected and Z is held on plugin then use DInput backend.
+            TUGamepad::registerDescriptor();
+            TUKeyboard::registerDescriptor();
+            backend_count = 2;
+            primary_backend = new DInputBackend(input_sources, input_source_count, !button_holds.a);
+            backends = new CommunicationBackend *[backend_count] {
+                primary_backend, new B0XXInputViewer(input_sources, input_source_count)
+            };
+        } else {
+            // Default to XInput mode if no console detected and no other mode forced.
+            backend_count = 2;
+            primary_backend = new XInputBackend(input_sources, input_source_count, !button_holds.a);
+            backends = new CommunicationBackend *[backend_count] {
+                primary_backend, new B0XXInputViewer(input_sources, input_source_count)
+            };
+        }
+    } else {
+        if (console == ConnectedConsole::GAMECUBE) {
+            primary_backend =
+                new GamecubeBackend(input_sources, input_source_count, pinout.joybus_data, !button_holds.a);
+        } else if (console == ConnectedConsole::N64) {
+            primary_backend = new N64Backend(input_sources, input_source_count, pinout.joybus_data);
+        }
+
+        // If console then only using 1 backend (no input viewer).
+        backend_count = 1;
+        backends = new CommunicationBackend *[backend_count] { primary_backend };
+    }
+
+    bool use_teleport = false;
+    if (button_holds.b) {
+        use_teleport = true;
+    }
+
+    bool use_crouchwalk = false;
+    if (button_holds.down) {
+        use_crouchwalk = true;
+    }
+
+    // Default to Melee mode.
+    primary_backend->SetGameMode(
+        new Melee20Button(socd::SOCD_2IP_NO_REAC, { .crouch_walk_os = use_crouchwalk, .teleport_coords = use_teleport })
+    );
+}
+
+void loop() {
+    select_mode(backends[0]);
+
+    for (size_t i = 0; i < backend_count; i++) {
+        backends[i]->SendReport();
+    }
+
+    if (current_kb_mode != nullptr) {
+        current_kb_mode->SendReport(backends[0]->GetInputs());
+    }
+}
