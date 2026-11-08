@@ -24,50 +24,49 @@ size_t backend_count;
 KeyboardMode *current_kb_mode = nullptr;
 
 // Gram Slim: RP2040 drop-in replacement for the LBX with extra GPIO.
-// GPIO 0-29 in KiCad netlist order.
+// GPIO pin map from the PCB.
 GpioButtonMapping button_mappings[] = {
     // Dpad.
-    { &InputState::left,        0 },
-    { &InputState::right,       1 },
-    { &InputState::down,        2 },
-    { &InputState::up,         19 },
-
-    // Modifiers.
-    { &InputState::mod_x,      13 },
-    { &InputState::mod_y,      14 },
+    { &InputState::right,       2 },
+    { &InputState::down,        3 },
+    { &InputState::left,        4 },
+    { &InputState::up,         17 },
 
     // Main buttons.
-    { &InputState::a,          16 },
-    { &InputState::b,          17 },
-    { &InputState::x,          18 },
-    { &InputState::y,          20 },
+    { &InputState::a,          14 },
+    { &InputState::b,          26 },
+    { &InputState::x,          21 },
+    { &InputState::y,          22 },
 
     // Shoulders.
-    { &InputState::l,          11 },
-    { &InputState::r,          12 },
+    { &InputState::l,           5 },
+    { &InputState::r,          27 },
 
     // Shields.
-    { &InputState::lightshield, 21 },
-    { &InputState::midshield,  22 },
+    { &InputState::lightshield, 20 }, // LS
+    { &InputState::midshield,  18 },  // MS
 
     // C-stick.
-    { &InputState::c_left,     15 },
-    { &InputState::c_up,       23 },
-    { &InputState::c_down,     24 },
-    { &InputState::c_right,    25 },
+    { &InputState::c_up,       12 },
+    { &InputState::c_left,     13 },
+    { &InputState::c_down,     15 },
+    { &InputState::c_right,    16 },
+
+    // Modifiers.
+    { &InputState::mod_x,       6 }, // M1
+    { &InputState::mod_y,       7 }, // M2
 
     // Misc.
-    { &InputState::start,       9 },
-    { &InputState::select,      8 },
-    { &InputState::home,       26 },
-    { &InputState::z,          10 },
-    { &InputState::nunchuk_c,  27 }, // M1
-    { &InputState::nunchuk_z,  28 }, // M2
+    { &InputState::start,       0 },
+    { &InputState::z,          19 },
+    { &InputState::home,        8 },  // SW_HOME
+    { &InputState::nunchuk_c, 10 }, // SW_PSTOUCH
+    { &InputState::nunchuk_z,  9 },  // SW_L3
 };
 size_t button_count = sizeof(button_mappings) / sizeof(GpioButtonMapping);
 
 const Pinout pinout = {
-    .joybus_data = 3,
+    .joybus_data = 28,
     .mux = -1,
     .nunchuk_detect = -1,
     .nunchuk_sda = -1,
