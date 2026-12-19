@@ -6,9 +6,9 @@
 // Shared flash-backed persistence for GameCube controller metadata.
 //
 // The same on-flash sector and record format are used by both GamecubeBackend
-// (physical Joybus personality) and WebUSBBackend (USB personality), so the two
-// interoperate on a single persisted metadata object. Keep this the one place
-// that knows the magic/offset/layout.
+// (physical Joybus personality) and GcAdapterUsbBackend (USB personality), so
+// the two interoperate on a single persisted metadata object. Keep this the
+// one place that knows the magic/offset/layout.
 
 // Load persisted metadata into `out` (must be gc_metadata_max_size bytes).
 // Returns false if flash holds no valid record; `chunks` is written only on

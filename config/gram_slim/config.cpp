@@ -102,8 +102,10 @@ void setup() {
     if (console == ConnectedConsole::NONE) {
         if (button_holds.y) {
             // If no console detected and Y is held on plugin, boot into the
-            // GameCube adapter mode: enumerate directly as the official adapter
-            // so Dolphin can register it without XInput.
+            // GameCube adapter + WebUSB metadata mode: enumerate as the
+            // official WUP-028 adapter (interface 0, report channel for
+            // Dolphin) plus a vendor command interface (interface 1) the
+            // browser metadata host claims over WebUSB.
             backend_count = 1;
             primary_backend = new GcAdapterUsbBackend(input_sources, input_source_count);
             backends = new CommunicationBackend *[backend_count] { primary_backend };

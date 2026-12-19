@@ -1,5 +1,6 @@
-// Strong overrides of TinyUSB's weak device callbacks for the GameCube
-// adapter mode.
+// Strong overrides of TinyUSB's weak device callbacks for the RP2040 USB
+// personalities: the combined WUP-028 GameCube adapter + WebUSB metadata mode,
+// and XInput.
 //
 // The XInput library (Adafruit_TinyUSB_XInput) also defines these three
 // callbacks, but as *weak* symbols (TinyUSB declares them weak, and that
@@ -8,8 +9,8 @@
 // versions we need *strong* definitions, so this file deliberately does NOT
 // include any TinyUSB headers — it uses primitive, ABI-compatible parameter
 // and return types and forwards to the real implementations in
-// GcAdapterUsb.cpp, which dispatch between the adapter and XInput
-// personalities.
+// GcAdapterUsb.cpp, which dispatch between the adapter+WebUSB and XInput
+// personalities on g_gc_adapter_mode.
 
 // Implemented in GcAdapterUsb.cpp.
 extern const void *gc_adapter_get_app_drivers(unsigned char *driver_count);
